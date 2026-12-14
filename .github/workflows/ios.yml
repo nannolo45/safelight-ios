@@ -1,0 +1,21 @@
+name: iOS build check
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        working-directory: ios
+        run: xcodegen generate
+      - name: Build (unsigned, device)
+        working-directory: ios
+        run: |
+          xcodebuild -version
+          xcodebuild -project Safelight.xcodeproj -scheme Safelight -configuration Debug \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build | tail -60
+          test ${PIPESTATUS[0]} -eq 0
