@@ -4,7 +4,15 @@ The iPhone version of Safelight, Tom's film camera. Native Swift app (SwiftUI, A
 
 This repo never contains the Android signing key.
 
-## Build on the Mac
+## Install on the iPhone (free Apple ID)
+
+Every push to `main` is built on GitHub (unsigned) and published to the `ipa` branch as a SideStore source:
+
+`https://raw.githubusercontent.com/nannolo45/safelight-ios/ipa/source.json`
+
+Add it in SideStore › Sources; SideStore signs Safelight with your Apple ID, offers updates, and refreshes it before the 7 days run out. The repo must be public for the builds and the source to work.
+
+## Build on the Mac (optional, for debugging with Xcode)
 
 One-time:
 
