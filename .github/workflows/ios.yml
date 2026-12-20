@@ -1,7 +1,10 @@
-name: iOS build check
+name: iOS build
 on:
   push:
+    branches: ['**']
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: macos-26
@@ -12,10 +15,42 @@ jobs:
       - name: Generate project
         working-directory: ios
         run: xcodegen generate
-      - name: Build (unsigned, device)
+      - name: Build unsigned app
         working-directory: ios
         run: |
+          set -o pipefail
           xcodebuild -version
-          xcodebuild -project Safelight.xcodeproj -scheme Safelight -configuration Debug \
-            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build | tail -60
-          test ${PIPESTATUS[0]} -eq 0
+          xcodebuild -project Safelight.xcodeproj -scheme Safelight -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            MARKETING_VERSION=0.1.${{ github.run_number }} CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tail -40
+      - name: Package .ipa
+        run: |
+          mkdir -p out/Payload
+          cp -R ios/build/Build/Products/Release-iphoneos/Safelight.app out/Payload/
+          (cd out && zip -qry Safelight.ipa Payload)
+          ls -l out/Safelight.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Safelight-0.1.${{ github.run_number }}-ipa
+          path: out/Safelight.ipa
+      - name: Publish to the SideStore source (ipa branch)
+        if: github.ref == 'refs/heads/main'
+        env:
+          VER: 0.1.${{ github.run_number }}
+          BUILD: ${{ github.run_number }}
+          REPO: ${{ github.repository }}
+          NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          set -e
+          SIZE=$(stat -f%z out/Safelight.ipa)
+          DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          RAW=https://raw.githubusercontent.com/$REPO/ipa
+          mkdir pub && cp out/Safelight.ipa pub/ && cp icon.png pub/icon.png
+          python3 tools/make-source.py "$VER" "$BUILD" "$DATE" "$SIZE" "$RAW" "${NOTES%%$'\n'*}" > pub/source.json
+          cd pub
+          git init -q -b ipa
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Safelight $VER"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/$REPO.git" ipa
